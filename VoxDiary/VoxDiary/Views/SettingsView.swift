@@ -126,7 +126,7 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Link(destination: URL(string: "https://zzoutuo.com/voxdiary/privacy")!) {
+            Link(destination: URL(string: "https://asunnyboy861.github.io/VoxDiary/privacy.html")!) {
                 HStack {
                     Text("Privacy Policy")
                     Spacer()
@@ -135,7 +135,7 @@ struct SettingsView: View {
                 }
             }
 
-            Link(destination: URL(string: "https://zzoutuo.com/voxdiary/terms")!) {
+            Link(destination: URL(string: "https://asunnyboy861.github.io/VoxDiary/terms.html")!) {
                 HStack {
                     Text("Terms of Use")
                     Spacer()
