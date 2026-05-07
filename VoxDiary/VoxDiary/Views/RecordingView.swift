@@ -4,6 +4,7 @@ import SwiftData
 struct RecordingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(PurchaseManager.self) private var purchaseManager
     @StateObject private var audioService = AudioRecordingService()
     @State private var transcriptionText = ""
     @State private var isTranscribing = false
@@ -11,6 +12,9 @@ struct RecordingView: View {
     @State private var recordedFileURL: URL?
     @State private var showPermissionAlert = false
     @State private var permissionError = ""
+    @State private var showPaywall = false
+    @State private var showTranscriptionError = false
+    @State private var transcriptionErrorMessage = ""
 
     private let speechEngine = AppleSpeechEngine()
     private let moodService = MoodAnalysisService()
@@ -57,6 +61,24 @@ struct RecordingView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(permissionError)
+            }
+            .sheet(isPresented: $showPaywall) {
+                PurchaseView()
+            }
+            .onAppear {
+                if !purchaseManager.canRecord {
+                    showPaywall = true
+                }
+            }
+            .alert("Transcription Issue", isPresented: $showTranscriptionError) {
+                Button("Keep Recording Only") {
+                    saveEmptyEntry()
+                }
+                Button("Try Again", role: .cancel) {
+                    Task { await transcribeRecording() }
+                }
+            } message: {
+                Text(transcriptionErrorMessage)
             }
         }
     }
@@ -174,6 +196,14 @@ struct RecordingView: View {
 
         do {
             let result = try await speechEngine.transcribe(url: url)
+            if result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                await MainActor.run {
+                    transcriptionErrorMessage = "No speech was detected in your recording. You can keep the audio recording without text, or try again."
+                    showTranscriptionError = true
+                }
+                return
+            }
+
             transcriptionText = result.text
 
             let moodResult = moodService.analyze(text: result.text)
@@ -190,21 +220,28 @@ struct RecordingView: View {
 
             await MainActor.run {
                 modelContext.insert(entry)
+                purchaseManager.incrementFreeEntryCount()
                 phase = .editing
             }
         } catch {
-            let entry = JournalEntry(
-                transcription: "",
-                audioDuration: audioService.duration,
-                engine: .appleSpeech
-            )
-            entry.audioFileName = url.lastPathComponent
-
             await MainActor.run {
-                modelContext.insert(entry)
-                phase = .editing
+                transcriptionErrorMessage = "Transcription failed: \(error.localizedDescription). You can keep the audio recording without text, or try again."
+                showTranscriptionError = true
             }
         }
+    }
+
+    private func saveEmptyEntry() {
+        guard let url = recordedFileURL else { return }
+        let entry = JournalEntry(
+            transcription: "",
+            audioDuration: audioService.duration,
+            engine: .appleSpeech
+        )
+        entry.audioFileName = url.lastPathComponent
+        modelContext.insert(entry)
+        purchaseManager.incrementFreeEntryCount()
+        phase = .editing
     }
 
     private func formatDuration(_ duration: TimeInterval) -> String {

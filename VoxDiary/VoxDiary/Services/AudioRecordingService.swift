@@ -30,11 +30,27 @@ final class AudioRecordingService: ObservableObject {
         let audioEngine = AVAudioEngine()
         let inputNode = audioEngine.inputNode
 
+        let quality = UserDefaults.standard.integer(forKey: "recordingQuality")
+        let sampleRate: Double
+        let bitrate: Int
+        switch quality {
+        case 0:
+            sampleRate = 22050.0
+            bitrate = 64000
+        case 2:
+            sampleRate = 44100.0
+            bitrate = 256000
+        default:
+            sampleRate = 44100.0
+            bitrate = 128000
+        }
+
         let settings: [String: Any] = [
             AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: 44100.0,
+            AVSampleRateKey: sampleRate,
             AVNumberOfChannelsKey: 1,
-            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
+            AVEncoderBitRateKey: bitrate
         ]
 
         let audioFile = try AVAudioFile(forWriting: fileURL, settings: settings)

@@ -8,6 +8,9 @@ final class PurchaseManager {
     var purchasedProductIDs: Set<String> = []
     var isProUser: Bool = false
     var isLoading: Bool = false
+    var freeEntryCount: Int = 0
+
+    static let maxFreeEntries = 3
 
     private var transactionListener: Task<Void, Never>?
 
@@ -17,6 +20,7 @@ final class PurchaseManager {
 
     init() {
         transactionListener = listenForTransactions()
+        freeEntryCount = UserDefaults.standard.integer(forKey: "freeEntryCount")
         Task { @MainActor in
             await loadProducts()
         }
@@ -110,5 +114,20 @@ final class PurchaseManager {
 
     var lifetimeProduct: Product? {
         products.first { $0.id == Self.lifetimeID }
+    }
+
+    var canRecord: Bool {
+        isProUser || freeEntryCount < Self.maxFreeEntries
+    }
+
+    var freeEntriesRemaining: Int {
+        max(0, Self.maxFreeEntries - freeEntryCount)
+    }
+
+    func incrementFreeEntryCount() {
+        if !isProUser {
+            freeEntryCount += 1
+            UserDefaults.standard.set(freeEntryCount, forKey: "freeEntryCount")
+        }
     }
 }

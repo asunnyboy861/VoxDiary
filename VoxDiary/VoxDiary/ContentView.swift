@@ -4,6 +4,7 @@ import SwiftData
 struct ContentView: View {
     @State private var selectedTab = 0
     @State private var showRecording = false
+    @State private var showOnboarding = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -39,6 +40,14 @@ struct ContentView: View {
         }
         .fullScreenCover(isPresented: $showRecording) {
             RecordingView()
+        }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView()
+        }
+        .onAppear {
+            if !UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") {
+                showOnboarding = true
+            }
         }
     }
 }

@@ -140,9 +140,7 @@ struct ContactSupportView: View {
                 guard let url = URL(string: backendURL) else {
                     await MainActor.run {
                         isSubmitting = false
-                        alertMessage = "Invalid backend URL."
-                        isSuccess = false
-                        showAlert = true
+                        openMailtoFallback(feedback)
                     }
                     return
                 }
@@ -150,6 +148,7 @@ struct ContactSupportView: View {
                 var request = URLRequest(url: url)
                 request.httpMethod = "POST"
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.timeoutInterval = 10
                 request.httpBody = try JSONEncoder().encode(feedback)
 
                 let (_, response) = try await URLSession.shared.data(for: request)
@@ -161,19 +160,45 @@ struct ContactSupportView: View {
                         alertMessage = "Thank you for reaching out! We'll get back to you within 24 hours."
                         isSuccess = true
                     } else {
-                        alertMessage = "Something went wrong. Please try again or email us directly at support@zzoutuo.com"
-                        isSuccess = false
+                        openMailtoFallback(feedback)
                     }
                     showAlert = true
                 }
             } catch {
                 await MainActor.run {
                     isSubmitting = false
-                    alertMessage = "Network error. Please check your connection and try again, or email us at support@zzoutuo.com"
-                    isSuccess = false
+                    openMailtoFallback(feedback)
                     showAlert = true
                 }
             }
+        }
+    }
+
+    private func openMailtoFallback(_ feedback: FeedbackRequest) {
+        let subject = "[VoxDiary] \(feedback.topic ?? "Support")"
+        let body = """
+        Name: \(feedback.name ?? "Not provided")
+        Email: \(feedback.email)
+        Topic: \(feedback.topic ?? "General")
+
+        Message:
+        \(feedback.message)
+        """
+        let encodedSubject = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let encodedBody = body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+
+        if let mailtoURL = URL(string: "mailto:support@zzoutuo.com?subject=\(encodedSubject)&body=\(encodedBody)") {
+            if UIApplication.shared.canOpenURL(mailtoURL) {
+                UIApplication.shared.open(mailtoURL)
+                alertMessage = "Your email app has been opened. Please send the pre-filled email to reach our support team."
+                isSuccess = true
+            } else {
+                alertMessage = "Unable to open email. Please email us directly at support@zzoutuo.com with your message."
+                isSuccess = false
+            }
+        } else {
+            alertMessage = "Please email us directly at support@zzoutuo.com with your message."
+            isSuccess = false
         }
     }
 }

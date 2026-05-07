@@ -9,9 +9,14 @@ struct EntryDetailView: View {
     @State private var isEditing = false
     @State private var editedText = ""
     @State private var isPlaying = false
+    @State private var playbackProgress: Double = 0
+    @State private var playbackDuration: Double = 0
+    @State private var audioPlayer: AVAudioPlayer?
+    @State private var playbackTimer: Timer?
     @State private var showExportSheet = false
     @State private var exportURL: URL?
     @State private var newTag = ""
+    @State private var transcriptionFailed = false
 
     private let moodService = MoodAnalysisService()
 
@@ -188,24 +193,43 @@ struct EntryDetailView: View {
     private var audioSection: some View {
         Group {
             if entry.audioFileName != nil {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text("Audio")
                         .font(.headline)
 
-                    Button {
-                        togglePlayback()
-                    } label: {
-                        Label(
-                            isPlaying ? "Pause" : "Play Recording",
-                            systemImage: isPlaying ? "pause.circle.fill" : "play.circle.fill"
-                        )
-                        .font(.body)
-                        .foregroundStyle(Color(hex: "6C5CE7"))
+                    VStack(spacing: 8) {
+                        ProgressView(value: playbackProgress, total: max(playbackDuration, 1))
+                            .tint(Color(hex: "6C5CE7"))
+
+                        HStack {
+                            Text(formatPlaybackTime(playbackProgress))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(formatPlaybackTime(playbackDuration))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Button {
+                            togglePlayback()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                    .font(.title2)
+                                Text(isPlaying ? "Pause" : "Play Recording")
+                                    .font(.body)
+                            }
+                            .foregroundStyle(Color(hex: "6C5CE7"))
+                        }
                     }
                 }
                 .padding()
                 .background(Color(.secondarySystemBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                .onDisappear {
+                    stopPlayback()
+                }
             }
         }
     }
@@ -271,7 +295,63 @@ struct EntryDetailView: View {
     }
 
     private func togglePlayback() {
-        isPlaying.toggle()
+        if isPlaying {
+            stopPlayback()
+        } else {
+            startPlayback()
+        }
+    }
+
+    private func startPlayback() {
+        guard let fileName = entry.audioFileName else { return }
+        let url = AudioRecordingService.audioFileURL(for: fileName)
+
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default)
+            try session.setActive(true)
+
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = nil
+            audioPlayer = player
+            playbackDuration = player.duration
+            player.play()
+            isPlaying = true
+
+            playbackTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+                if let p = audioPlayer {
+                    playbackProgress = p.currentTime
+                    if !p.isPlaying {
+                        isPlaying = false
+                        playbackProgress = 0
+                        playbackTimer?.invalidate()
+                        playbackTimer = nil
+                    }
+                }
+            }
+        } catch {
+            isPlaying = false
+        }
+    }
+
+    private func stopPlayback() {
+        audioPlayer?.stop()
+        audioPlayer = nil
+        isPlaying = false
+        playbackProgress = 0
+        playbackTimer?.invalidate()
+        playbackTimer = nil
+
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func formatPlaybackTime(_ time: TimeInterval) -> String {
+        let minutes = Int(time) / 60
+        let seconds = Int(time) % 60
+        return String(format: "%d:%02d", minutes, seconds)
     }
 }
 

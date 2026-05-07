@@ -3,10 +3,12 @@ import SwiftData
 
 struct JournalListView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(PurchaseManager.self) private var purchaseManager
     @Query(sort: \JournalEntry.createdAt, order: .reverse) private var entries: [JournalEntry]
     @State private var searchText = ""
     @State private var selectedEntry: JournalEntry?
     @State private var showEntryDetail = false
+    @State private var showPaywall = false
 
     var body: some View {
         NavigationStack {
@@ -19,6 +21,46 @@ struct JournalListView: View {
             }
             .navigationTitle("VoxDiary")
             .searchable(text: $searchText, prompt: "Search entries...")
+            .sheet(isPresented: $showPaywall) {
+                PurchaseView()
+            }
+            .overlay(alignment: .top) {
+                if !purchaseManager.isProUser && purchaseManager.freeEntriesRemaining > 0 {
+                    Button {
+                        showPaywall = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "crown.fill")
+                                .font(.caption2)
+                            Text("\(purchaseManager.freeEntriesRemaining) free entries remaining — Upgrade for unlimited")
+                                .font(.caption2)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: "6C5CE7").opacity(0.1))
+                        .foregroundStyle(Color(hex: "6C5CE7"))
+                        .clipShape(Capsule())
+                    }
+                    .padding(.top, 4)
+                } else if !purchaseManager.isProUser && purchaseManager.freeEntriesRemaining == 0 {
+                    Button {
+                        showPaywall = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "lock.fill")
+                                .font(.caption2)
+                            Text("Free limit reached — Upgrade to Pro")
+                                .font(.caption2)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.red.opacity(0.1))
+                        .foregroundStyle(.red)
+                        .clipShape(Capsule())
+                    }
+                    .padding(.top, 4)
+                }
+            }
         }
     }
 

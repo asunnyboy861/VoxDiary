@@ -4,11 +4,11 @@ import StoreKit
 
 struct SettingsView: View {
     @Environment(PurchaseManager.self) private var purchaseManager
+    @Environment(AppLockService.self) private var appLockService
     @AppStorage("defaultEngine") private var defaultEngine: TranscriptionEngine = .appleSpeech
     @AppStorage("autoDetectLanguage") private var autoDetectLanguage = true
     @AppStorage("enableMoodAnalysis") private var enableMoodAnalysis = true
     @AppStorage("enableICloudSync") private var enableICloudSync = false
-    @AppStorage("enableAppLock") private var enableAppLock = false
     @AppStorage("recordingQuality") private var recordingQuality = 1
 
     @State private var showPurchaseSheet = false
@@ -34,8 +34,13 @@ struct SettingsView: View {
     private var transcriptionSection: some View {
         Section {
             Picker("Default Engine", selection: $defaultEngine) {
-                Text("Apple Speech").tag(TranscriptionEngine.appleSpeech)
-                Text("WhisperKit").tag(TranscriptionEngine.whisperKit)
+                Text("Apple Speech (On-Device)").tag(TranscriptionEngine.appleSpeech)
+                Text("WhisperKit (Coming Soon)").tag(TranscriptionEngine.whisperKit)
+            }
+            .onChange(of: defaultEngine) { _, newValue in
+                if newValue == .whisperKit {
+                    defaultEngine = .appleSpeech
+                }
             }
 
             Toggle("Auto-detect Language", isOn: $autoDetectLanguage)
@@ -47,6 +52,8 @@ struct SettingsView: View {
             }
         } header: {
             Text("Transcription")
+        } footer: {
+            Text("Apple Speech uses on-device recognition for maximum privacy. WhisperKit support coming soon.")
         }
     }
 
@@ -73,11 +80,14 @@ struct SettingsView: View {
 
     private var securitySection: some View {
         Section {
-            Toggle("App Lock", isOn: $enableAppLock)
+            Toggle("App Lock", isOn: Binding(
+                get: { appLockService.isAppLockEnabled },
+                set: { appLockService.isAppLockEnabled = $0 }
+            ))
         } header: {
             Text("Security")
         } footer: {
-            Text("Require Face ID or Touch ID to open the app.")
+            Text("Require \(appLockService.biometricName) to open the app.")
         }
     }
 
